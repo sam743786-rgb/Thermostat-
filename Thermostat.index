@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLE Dual Relay Control</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --yellow: #eab308;
+      --slate: #475569;
+      --green: #16a34a;
+      --blue: #2563eb;
+      --red: #b91c1c;
+      --err-bg: rgba(239, 68, 68, 0.14);
+      --err-border: rgba(248, 113, 113, 0.45);
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 14px; font-size: 1.35rem; }
+    .error-box {
+      display: none;
+      background: var(--err-bg);
+      border: 1px solid var(--err-border);
+      color: #fecaca;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.9rem;
+      line-height: 1.45;
+      margin-bottom: 16px;
+      word-break: break-word;
+    }
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #connectBtn { background: var(--yellow); color: #0f172a; }
+    #disconnectBtn { background: var(--slate); }
+    #r1Btn { background: var(--green); }
+    #r2Btn { background: var(--blue); }
+    #offBtn { background: var(--red); }
+    .status {
+      margin-top: 6px;
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    .status strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>BLE Dual Relay Control</h1>
+    <div id="errorBox" class="error-box"></div>
+
+    <button id="connectBtn" type="button">Connect via Bluetooth</button>
+    <button id="disconnectBtn" type="button" disabled>Disconnect</button>
+    <button id="r1Btn" type="button" disabled>Relay 1 ON (Relay 2 OFF)</button>
+    <button id="r2Btn" type="button" disabled>Relay 2 ON (Relay 1 OFF)</button>
+    <button id="offBtn" type="button" disabled>ALL OFF</button>
+
+    <div class="status">Active Command: <strong id="activeCmd">-</strong></div>
+  </main>
+
+  <script>
+    // Replace these UUIDs with your ESP32 GATT service and characteristic UUIDs
+    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let device = null;
+    let relayChar = null;
+
+    const errorBox = document.getElementById("errorBox");
+    const activeCmd = document.getElementById("activeCmd");
+    const connectBtn = document.getElementById("connectBtn");
+    const disconnectBtn = document.getElementById("disconnectBtn");
+    const r1Btn = document.getElementById("r1Btn");
+    const r2Btn = document.getElementById("r2Btn");
+    const offBtn = document.getElementById("offBtn");
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.style.display = "block";
+    }
+
+    function clearError() {
+      errorBox.textContent = "";
+      errorBox.style.display = "none";
+    }
+
+    function setControlsEnabled(connected) {
+      disconnectBtn.disabled = !connected;
+      r1Btn.disabled = !connected;
+      r2Btn.disabled = !connected;
+      offBtn.disabled = !connected;
+    }
+
+    async function sendCommand(cmd) {
+      clearError();
+      if (!relayChar) {
+        showError("Not connected to ESP32 BLE characteristic.");
+        return;
+      }
+      try {
+        const payload = new TextEncoder().encode(cmd);
+        await relayChar.writeValue(payload);
+        activeCmd.textContent = cmd;
+      } catch (err) {
+        showError("Write failed: " + err.message);
+      }
+    }
+
+    connectBtn.addEventListener("click", async () => {
+      clearError();
+      if (!navigator.bluetooth) {
+        showError("Web Bluetooth is not supported in this browser/OS. Use Chrome/Edge on Desktop or Android over HTTPS.");
+        return;
+      }
+      try {
+        device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [SERVICE_UUID]
+        });
+        device.addEventListener("gattserverdisconnected", () => {
+          relayChar = null;
+          setControlsEnabled(false);
+          activeCmd.textContent = "Disconnected";
+        });
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        relayChar = await service.getCharacteristic(CHAR_UUID);
+        setControlsEnabled(true);
+        activeCmd.textContent = "Connected";
+      } catch (err) {
+        showError("Error: " + err.message);
+      }
+    });
+
+    disconnectBtn.addEventListener("click", () => {
+      if (device && device.gatt.connected) {
+        device.gatt.disconnect();
+      }
+      relayChar = null;
+      setControlsEnabled(false);
+      activeCmd.textContent = "-";
+    });
+
+    r1Btn.addEventListener("click", () => sendCommand("R1_ON"));
+    r2Btn.addEventListener("click", () => sendCommand("R2_ON"));
+    offBtn.addEventListener("click", () => sendCommand("ALL_OFF"));
+  </script>
+</body>
+</html>
