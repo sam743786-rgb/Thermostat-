@@ -3,181 +3,673 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BLE Dual Relay Control</title>
+  <title>ESP32 BLE HVAC Control</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --yellow: #eab308;
-      --slate: #475569;
-      --green: #16a34a;
-      --blue: #2563eb;
-      --red: #b91c1c;
-      --err-bg: rgba(239, 68, 68, 0.14);
-      --err-border: rgba(248, 113, 113, 0.45);
+      --bg: #070d16;
+      --panel: #0d1624;
+      --panel-2: #121f33;
+      --tile: #142236;
+      --border: #233754;
+      --text: #eef4fb;
+      --muted: #8fa6c4;
+      --accent: #38bdf8;
+      --heat-glow: rgba(251, 146, 60, 0.24);
+      --cool-glow: rgba(56, 189, 248, 0.24);
+      --off-glow: rgba(239, 68, 68, 0.16);
+      --btn-blue: #1d6fd8;
+      --btn-ghost: #18263a;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+
+    body.theme-cool {
+      --bg: #04111d;
+      --panel: #091e33;
+      --panel-2: #0d2945;
+      --tile: #0f304f;
+      --border: #24608f;
+      --text: #e6f6ff;
+      --muted: #8bc6eb;
+      --accent: #38bdf8;
+    }
+
+    body.theme-heat {
+      --bg: #190805;
+      --panel: #2b100a;
+      --panel-2: #3a160e;
+      --tile: #421910;
+      --border: #9a3e22;
+      --text: #fff1e8;
+      --muted: #e6a88a;
+      --accent: #fb923c;
+    }
+
+    * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: var(--bg);
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 12% 18%, var(--cool-glow), transparent 42%),
+        radial-gradient(circle at 88% 22%, var(--heat-glow), transparent 42%),
+        var(--bg);
       color: var(--text);
-      padding: 16px;
+      transition: background 0.35s ease, color 0.35s ease;
+      min-height: 100vh;
     }
-    .card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--card);
+
+    .app {
+      max-width: 460px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(13, 22, 36, 0.9);
+      border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 24px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
     }
-    h1 { margin: 0 0 14px; font-size: 1.35rem; }
-    .error-box {
-      display: none;
-      background: var(--err-bg);
-      border: 1px solid var(--err-border);
-      color: #fecaca;
-      border-radius: 10px;
-      padding: 12px;
-      font-size: 0.9rem;
-      line-height: 1.45;
-      margin-bottom: 16px;
-      word-break: break-word;
+
+    .conn-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
     }
-    button {
-      width: 100%;
-      border: 0;
-      border-radius: 10px;
-      padding: 14px 16px;
-      font-size: 1rem;
-      font-weight: 700;
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #64748b;
+      box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.2);
+    }
+    .dot.online {
+      background: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+    }
+    .dot.demo {
+      background: #eab308;
+      box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.25);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--btn-blue);
       color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 14px;
+      border-radius: 999px;
       cursor: pointer;
-      margin-bottom: 12px;
     }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    #connectBtn { background: var(--yellow); color: #0f172a; }
-    #disconnectBtn { background: var(--slate); }
-    #r1Btn { background: var(--green); }
-    #r2Btn { background: var(--blue); }
-    #offBtn { background: var(--red); }
-    .status {
-      margin-top: 6px;
-      background: #0f172a;
-      border-radius: 10px;
-      padding: 12px 14px;
-      font-size: 0.95rem;
+
+    .pill-btn.secondary {
+      background: var(--btn-ghost);
+      color: var(--text);
+    }
+
+    .dashboard {
+      background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 14px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+
+    .brand-row {
+      display: flex;
+      justify-content: flex-end;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr 1fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ctrl-tile {
+      flex: 1;
+      min-height: 175px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: rgba(15, 27, 45, 0.72);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 12px 6px;
+      transition: transform 0.12s ease, border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+    }
+
+    .ctrl-tile:active:not(:disabled) { transform: scale(0.97); }
+    .ctrl-tile:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .ctrl-tile.active-heat {
+      border-color: #38bdf8;
+      box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.22), 0 0 18px rgba(56, 189, 248, 0.2);
+    }
+
+    .ctrl-tile.active-cool {
+      border-color: #fb923c;
+      box-shadow: inset 0 0 24px rgba(251, 146, 60, 0.22), 0 0 18px rgba(251, 146, 60, 0.2);
+    }
+
+    .ctrl-tile.active-off {
+      border-color: #ef4444;
+      box-shadow: inset 0 0 20px var(--off-glow);
+    }
+
+    .icon {
+      font-size: 26px;
+      line-height: 1;
+    }
+    .icon.flame { color: #fb923c; }
+    .icon.flake { color: #38bdf8; }
+    .icon.power { color: #f87171; }
+    .icon.sync  { color: #60a5fa; }
+
+    .tile-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+    }
+    .tile-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .center-box {
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: rgba(7, 14, 25, 0.65);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .mini-card {
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(18, 31, 51, 0.72);
+      padding: 9px 8px;
+      text-align: center;
+    }
+
+    .mini-label {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .cmd-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      font-size: 12px;
+      line-height: 1.3;
+      font-weight: 600;
+      padding: 10px;
+    }
+
+    .mode-val {
+      font-size: 26px;
+      font-weight: 900;
+      margin: 3px 0 2px;
+      letter-spacing: 0.04em;
+    }
+
+    .mode-sub {
+      font-size: 11px;
       color: var(--muted);
     }
-    .status strong { color: var(--text); }
+
+    .mini-val {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    canvas#hbCanvas {
+      width: 100%;
+      height: 36px;
+      margin-top: 6px;
+      border-radius: 8px;
+      background: rgba(5, 10, 18, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: block;
+    }
+
+    .log-panel {
+      background: rgba(13, 22, 36, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 14px;
+    }
+
+    .log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .log-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mini-btn {
+      border: 1px solid var(--border);
+      background: var(--btn-ghost);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .log-box {
+      height: 110px;
+      overflow-y: auto;
+      background: rgba(5, 10, 18, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .log-box.hidden { display: none; }
+    .log-entry { margin-bottom: 4px; color: var(--text); }
+    .log-time { color: var(--muted); margin-right: 6px; }
   </style>
 </head>
 <body>
-  <main class="card">
-    <h1>BLE Dual Relay Control</h1>
-    <div id="errorBox" class="error-box"></div>
+  <div class="app">
+    <div class="topbar">
+      <div class="conn-status">
+        <span id="connDot" class="dot"></span>
+        <span id="connText">Disconnected</span>
+      </div>
+      <div class="top-actions">
+        <button id="btnConnect" class="pill-btn" onclick="toggleConnect()">Connect</button>
+        <button id="btnDemo" class="pill-btn secondary" onclick="toggleDemo()">Demo</button>
+      </div>
+    </div>
 
-    <button id="connectBtn" type="button">Connect via Bluetooth</button>
-    <button id="disconnectBtn" type="button" disabled>Disconnect</button>
-    <button id="r1Btn" type="button" disabled>Relay 1 ON (Relay 2 OFF)</button>
-    <button id="r2Btn" type="button" disabled>Relay 2 ON (Relay 1 OFF)</button>
-    <button id="offBtn" type="button" disabled>ALL OFF</button>
+    <div class="dashboard">
+      <div class="brand-row">BLE LINK</div>
 
-    <div class="status">Active Command: <strong id="activeCmd">-</strong></div>
-  </main>
+      <div class="grid-3">
+        <div class="col-stack">
+          <button id="btnHeat" class="ctrl-tile" onclick="sendCmd('R1_ON')" disabled>
+            <span class="icon flame">🔥</span>
+            <span class="tile-title">HEAT</span>
+            <span class="tile-sub">R1 • COOL THEME</span>
+          </button>
+
+          <button id="btnOff" class="ctrl-tile" onclick="sendCmd('ALL_OFF')" disabled>
+            <span class="icon power">⏻</span>
+            <span class="tile-title">OFF</span>
+            <span class="tile-sub">ALL OFF</span>
+          </button>
+        </div>
+
+        <div class="center-box">
+          <div class="mini-card cmd-banner">
+            <span id="cmdDot" class="dot"></span>
+            <span id="cmdBannerText">Ready — no command sent yet</span>
+          </div>
+
+          <div class="mini-card">
+            <div class="mini-label">SYSTEM MODE</div>
+            <div id="systemMode" class="mode-val">OFF</div>
+            <div id="systemSub" class="mode-sub">Standby</div>
+          </div>
+
+          <div class="mini-card">
+            <div class="mini-label">SIGNAL</div>
+            <div id="signalVal" class="mini-val">● No Signal</div>
+          </div>
+
+          <div class="mini-card">
+            <div class="mini-label">LAST HB</div>
+            <div id="lastHbVal" class="mini-val">--</div>
+          </div>
+
+          <div class="mini-card">
+            <div class="mini-label">HEARTBEAT</div>
+            <div id="hbVal" class="mini-val">● Waiting</div>
+            <canvas id="hbCanvas" width="180" height="36"></canvas>
+          </div>
+        </div>
+
+        <div class="col-stack">
+          <button id="btnCool" class="ctrl-tile" onclick="sendCmd('R2_ON')" disabled>
+            <span class="icon flake">❄️</span>
+            <span class="tile-title">COOL</span>
+            <span class="tile-sub">R2 • HEAT THEME</span>
+          </button>
+
+          <button id="btnStatus" class="ctrl-tile" onclick="readStatus()" disabled>
+            <span class="icon sync">↻</span>
+            <span class="tile-title">STATUS</span>
+            <span class="tile-sub">CHECK</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="log-panel">
+      <div class="log-header">
+        <span>Live Event Log</span>
+        <div class="log-btns">
+          <button id="btnHideHb" class="mini-btn" onclick="toggleLog()">Hide HB</button>
+          <button class="mini-btn" onclick="clearLog()">Clear</button>
+        </div>
+      </div>
+      <div id="logBox" class="log-box">
+        <div id="emptyLog">No events recorded yet.</div>
+      </div>
+    </div>
+  </div>
 
   <script>
-    // Replace these UUIDs with your ESP32 GATT service and characteristic UUIDs
+    const DEVICE_NAME = "ESP32_Relay_BLE";
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHAR_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 
-    let device = null;
-    let relayChar = null;
+    let bleDevice = null;
+    let characteristic = null;
+    let isConnected = false;
+    let isDemo = false;
+    let hbTimer = null;
+    let hbPhase = 0;
 
-    const errorBox = document.getElementById("errorBox");
-    const activeCmd = document.getElementById("activeCmd");
-    const connectBtn = document.getElementById("connectBtn");
-    const disconnectBtn = document.getElementById("disconnectBtn");
-    const r1Btn = document.getElementById("r1Btn");
-    const r2Btn = document.getElementById("r2Btn");
-    const offBtn = document.getElementById("offBtn");
-
-    function showError(msg) {
-      errorBox.textContent = msg;
-      errorBox.style.display = "block";
+    function nowStr() {
+      return new Date().toTimeString().slice(0, 8);
     }
 
-    function clearError() {
-      errorBox.textContent = "";
-      errorBox.style.display = "none";
+    function addLog(msg) {
+      const box = document.getElementById("logBox");
+      const empty = document.getElementById("emptyLog");
+      if (empty) empty.remove();
+      const row = document.createElement("div");
+      row.className = "log-entry";
+      row.innerHTML = `<span class="log-time">[${nowStr()}]</span>${msg}`;
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
     }
 
-    function setControlsEnabled(connected) {
-      disconnectBtn.disabled = !connected;
-      r1Btn.disabled = !connected;
-      r2Btn.disabled = !connected;
-      offBtn.disabled = !connected;
+    function clearLog() {
+      document.getElementById("logBox").innerHTML = '<div id="emptyLog">No events recorded yet.</div>';
     }
 
-    async function sendCommand(cmd) {
-      clearError();
-      if (!relayChar) {
-        showError("Not connected to ESP32 BLE characteristic.");
+    function toggleLog() {
+      const box = document.getElementById("logBox");
+      const btn = document.getElementById("btnHideHb");
+      const hidden = box.classList.toggle("hidden");
+      btn.textContent = hidden ? "Show HB" : "Hide HB";
+    }
+
+    function drawHeartbeat(active) {
+      const canvas = document.getElementById("hbCanvas");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= w; x += 18) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y <= h; y += 12) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      ctx.strokeStyle = active ? getComputedStyle(document.body).getPropertyValue("--accent").trim() : "#475569";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 0; x < w; x++) {
+        const t = (x + hbPhase) * 0.08;
+        const spike = Math.pow(Math.max(0, Math.sin(t)), 14) * (active ? -13 : -2);
+        const y = h * 0.65 + spike;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function startHeartbeat() {
+      stopHeartbeat();
+      hbTimer = setInterval(() => {
+        hbPhase += 2;
+        drawHeartbeat(isConnected || isDemo);
+        document.getElementById("lastHbVal").textContent = nowStr();
+        document.getElementById("hbVal").textContent = "● Alive";
+      }, 1000);
+    }
+
+    function stopHeartbeat() {
+      if (hbTimer) clearInterval(hbTimer);
+      hbTimer = null;
+      drawHeartbeat(false);
+      document.getElementById("hbVal").textContent = "● Waiting";
+      document.getElementById("lastHbVal").textContent = "--";
+    }
+
+    function setControlsEnabled(enabled) {
+      document.getElementById("btnHeat").disabled = !enabled;
+      document.getElementById("btnCool").disabled = !enabled;
+      document.getElementById("btnOff").disabled = !enabled;
+      document.getElementById("btnStatus").disabled = !enabled;
+    }
+
+    function applyModeUI(val) {
+      const v = String(val || "").trim().toUpperCase();
+      const body = document.body;
+      const modeEl = document.getElementById("systemMode");
+      const subEl = document.getElementById("systemSub");
+      const bannerEl = document.getElementById("cmdBannerText");
+      const cmdDot = document.getElementById("cmdDot");
+      const bHeat = document.getElementById("btnHeat");
+      const bCool = document.getElementById("btnCool");
+      const bOff = document.getElementById("btnOff");
+
+      body.classList.remove("theme-cool", "theme-heat");
+      bHeat.classList.remove("active-heat");
+      bCool.classList.remove("active-cool");
+      bOff.classList.remove("active-off");
+
+      if (v === "1" || v === "R1_ON") {
+        body.classList.add("theme-cool");
+        bHeat.classList.add("active-heat");
+        modeEl.textContent = "HEAT";
+        subEl.textContent = "Relay 1 ON • Cool Theme";
+        bannerEl.textContent = "Sent R1_ON (HEAT)";
+        cmdDot.className = "dot online";
+      } else if (v === "2" || v === "R2_ON") {
+        body.classList.add("theme-heat");
+        bCool.classList.add("active-cool");
+        modeEl.textContent = "COOL";
+        subEl.textContent = "Relay 2 ON • Heat Theme";
+        bannerEl.textContent = "Sent R2_ON (COOL)";
+        cmdDot.className = "dot demo";
+      } else {
+        bOff.classList.add("active-off");
+        modeEl.textContent = "OFF";
+        subEl.textContent = "Standby";
+        bannerEl.textContent = "Sent ALL_OFF";
+        cmdDot.className = "dot";
+      }
+    }
+
+    function setConnectionUI(state, label) {
+      const dot = document.getElementById("connDot");
+      const text = document.getElementById("connText");
+      const btn = document.getElementById("btnConnect");
+
+      dot.className = "dot" + (state === "ble" ? " online" : state === "demo" ? " demo" : "");
+      text.textContent = label;
+      btn.textContent = (isConnected || isDemo) ? "Disconnect" : "Connect";
+      document.getElementById("signalVal").textContent =
+        state === "ble" ? "● BLE Strong" : state === "demo" ? "● Demo Link" : "● No Signal";
+    }
+
+    function onDisconnected() {
+      isConnected = false;
+      characteristic = null;
+      setControlsEnabled(false);
+      stopHeartbeat();
+      setConnectionUI("off", "Disconnected");
+      document.body.classList.remove("theme-cool", "theme-heat");
+      addLog("BLE disconnected");
+    }
+
+    async function toggleConnect() {
+      if (isDemo) {
+        isDemo = false;
+        onDisconnected();
         return;
       }
-      try {
-        const payload = new TextEncoder().encode(cmd);
-        await relayChar.writeValue(payload);
-        activeCmd.textContent = cmd;
-      } catch (err) {
-        showError("Write failed: " + err.message);
-      }
-    }
-
-    connectBtn.addEventListener("click", async () => {
-      clearError();
-      if (!navigator.bluetooth) {
-        showError("Web Bluetooth is not supported in this browser/OS. Use Chrome/Edge on Desktop or Android over HTTPS.");
+      if (isConnected) {
+        if (bleDevice?.gatt?.connected) bleDevice.gatt.disconnect();
+        onDisconnected();
         return;
       }
+      await connectBLE();
+    }
+
+    async function connectBLE() {
       try {
-        device = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
+        if (!navigator.bluetooth) {
+          addLog("Web Bluetooth not supported; use Demo mode");
+          return;
+        }
+        setConnectionUI("off", "Scanning...");
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: DEVICE_NAME }],
           optionalServices: [SERVICE_UUID]
         });
-        device.addEventListener("gattserverdisconnected", () => {
-          relayChar = null;
-          setControlsEnabled(false);
-          activeCmd.textContent = "Disconnected";
+
+        bleDevice.removeEventListener("gattserverdisconnected", onDisconnected);
+        bleDevice.addEventListener("gattserverdisconnected", onDisconnected);
+
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        characteristic = await service.getCharacteristic(CHAR_UUID);
+
+        await characteristic.startNotifications();
+        characteristic.addEventListener("characteristicvaluechanged", (event) => {
+          const val = new TextDecoder().decode(event.target.value).trim();
+          applyModeUI(val);
+          addLog("Notify: " + val);
         });
 
-        const server = await device.gatt.connect();
-        const service = await server.getPrimaryService(SERVICE_UUID);
-        relayChar = await service.getCharacteristic(CHAR_UUID);
+        isConnected = true;
         setControlsEnabled(true);
-        activeCmd.textContent = "Connected";
+        setConnectionUI("ble", "Connected");
+        startHeartbeat();
+        addLog("Connected to " + DEVICE_NAME);
+        await readStatus();
       } catch (err) {
-        showError("Error: " + err.message);
+        onDisconnected();
+        addLog("Error: " + err.message);
       }
-    });
+    }
 
-    disconnectBtn.addEventListener("click", () => {
-      if (device && device.gatt.connected) {
-        device.gatt.disconnect();
+    function toggleDemo() {
+      if (isConnected && bleDevice?.gatt?.connected) {
+        bleDevice.gatt.disconnect();
+        isConnected = false;
       }
-      relayChar = null;
-      setControlsEnabled(false);
-      activeCmd.textContent = "-";
-    });
+      isDemo = !isDemo;
+      if (isDemo) {
+        setControlsEnabled(true);
+        setConnectionUI("demo", "Demo Mode");
+        startHeartbeat();
+        applyModeUI("ALL_OFF");
+        addLog("Demo mode enabled");
+      } else {
+        onDisconnected();
+      }
+    }
 
-    r1Btn.addEventListener("click", () => sendCommand("R1_ON"));
-    r2Btn.addEventListener("click", () => sendCommand("R2_ON"));
-    offBtn.addEventListener("click", () => sendCommand("ALL_OFF"));
+    async function sendCmd(cmd) {
+      if (isDemo) {
+        applyModeUI(cmd);
+        addLog("TX (Demo): " + cmd);
+        return;
+      }
+      if (!characteristic) return;
+      try {
+        await characteristic.writeValue(new TextEncoder().encode(cmd));
+        applyModeUI(cmd);
+        addLog("TX: " + cmd);
+      } catch (err) {
+        addLog("Write error: " + err.message);
+      }
+    }
+
+    async function readStatus() {
+      if (isDemo) {
+        addLog("Status check (Demo): OK");
+        return;
+      }
+      if (!characteristic) return;
+      try {
+        const raw = await characteristic.readValue();
+        const val = new TextDecoder().decode(raw).trim();
+        applyModeUI(val);
+        addLog("RX Status: " + val);
+      } catch (err) {
+        addLog("Read error: " + err.message);
+      }
+    }
+
+    drawHeartbeat(false);
   </script>
 </body>
 </html>
