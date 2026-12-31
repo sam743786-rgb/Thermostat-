@@ -176,13 +176,13 @@
     .ctrl-tile:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .ctrl-tile.active-heat {
-      border-color: #38bdf8;
-      box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.22), 0 0 18px rgba(56, 189, 248, 0.2);
+      border-color: #fb923c;
+      box-shadow: inset 0 0 24px rgba(251, 146, 60, 0.24), 0 0 18px rgba(251, 146, 60, 0.22);
     }
 
     .ctrl-tile.active-cool {
-      border-color: #fb923c;
-      box-shadow: inset 0 0 24px rgba(251, 146, 60, 0.22), 0 0 18px rgba(251, 146, 60, 0.2);
+      border-color: #38bdf8;
+      box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.24), 0 0 18px rgba(56, 189, 248, 0.22);
     }
 
     .ctrl-tile.active-off {
@@ -346,7 +346,7 @@
           <button id="btnHeat" class="ctrl-tile" onclick="sendCmd('R1_ON')" disabled>
             <span class="icon flame">🔥</span>
             <span class="tile-title">HEAT</span>
-            <span class="tile-sub">R1 • COOL THEME</span>
+            <span class="tile-sub">R+W</span>
           </button>
 
           <button id="btnOff" class="ctrl-tile" onclick="sendCmd('ALL_OFF')" disabled>
@@ -389,7 +389,7 @@
           <button id="btnCool" class="ctrl-tile" onclick="sendCmd('R2_ON')" disabled>
             <span class="icon flake">❄️</span>
             <span class="tile-title">COOL</span>
-            <span class="tile-sub">R2 • HEAT THEME</span>
+            <span class="tile-sub">R+Y</span>
           </button>
 
           <button id="btnStatus" class="ctrl-tile" onclick="readStatus()" disabled>
@@ -524,19 +524,19 @@
       bOff.classList.remove("active-off");
 
       if (v === "1" || v === "R1_ON") {
-        body.classList.add("theme-cool");
+        body.classList.add("theme-heat");
         bHeat.classList.add("active-heat");
         modeEl.textContent = "HEAT";
-        subEl.textContent = "Relay 1 ON • Cool Theme";
+        subEl.textContent = "R+W Active";
         bannerEl.textContent = "Sent R1_ON (HEAT)";
-        cmdDot.className = "dot online";
+        cmdDot.className = "dot demo";
       } else if (v === "2" || v === "R2_ON") {
-        body.classList.add("theme-heat");
+        body.classList.add("theme-cool");
         bCool.classList.add("active-cool");
         modeEl.textContent = "COOL";
-        subEl.textContent = "Relay 2 ON • Heat Theme";
+        subEl.textContent = "R+Y Active";
         bannerEl.textContent = "Sent R2_ON (COOL)";
-        cmdDot.className = "dot demo";
+        cmdDot.className = "dot online";
       } else {
         bOff.classList.add("active-off");
         modeEl.textContent = "OFF";
